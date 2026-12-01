@@ -53,7 +53,7 @@ jobs:
             any::digest
             any::tictoc
             any::fasterize
-            github::PredictiveEcology/reproducible@b56c3003823a3bf5bd129dc1ebcdccb64c339589
+            github::PredictiveEcology/reproducible@29209d04fc6e3a4353b7c4a41bd133c82bec81b7
             github::FOR-CAST/anthroDisturbanceUtils@7c846be45c7cd5cea48b233cd8c21fa45a3610a3
 
       - name: Run tests

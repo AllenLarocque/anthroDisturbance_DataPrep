@@ -42,7 +42,7 @@ jobs:
             any::knitr
             github::PredictiveEcology/Require@d6e3df6f63026d3b1047f2ca28632685553521b4
             github::PredictiveEcology/quickPlot@a49fab61de547aaffd7f8fb5629571f88b4022f9
-            github::PredictiveEcology/reproducible@b56c3003823a3bf5bd129dc1ebcdccb64c339589
+            github::PredictiveEcology/reproducible@29209d04fc6e3a4353b7c4a41bd133c82bec81b7
             github::PredictiveEcology/SpaDES.core@a21acb0493692ea305560893702b2401d01da8ee
 
       - name: Render manual
