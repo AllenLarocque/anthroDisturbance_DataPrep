@@ -88,7 +88,7 @@ make_fake_prep <- function(rtm) {
 
 
 # Minimal disturbances table the function consumes
-# IMPORTANT: After filtering out 'potential', this yields EXACTLY 10 rows.
+# After filtering out "potential" the function prepares only these rows.
 # Rasters are placed at positions 2,3,7,9 (to align with the function’s 10-length resolution vector).
 make_DT <- function() {
   data.table(

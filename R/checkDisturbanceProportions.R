@@ -21,16 +21,10 @@ checkDisturbanceProportions <- function(DT,
          "(dataType 'mif'): it would have to download it. Set checkDisturbanceProportions = FALSE, ",
          "or supply that layer as a shapefile or an object.", call. = FALSE)
   }
-  # 2. Subset unique datasets + add 2015 layer from James 30m
+  # Only the table's own sources are prepared. (Two reference layers used to be added here from a
+  # Google Drive file id with no version or checksum: a mutable fallback, removed. To compare with
+  # a reference layer, add it to the table.)
   cleanDT <- unique(DT[!rowsToRemove, c("fileName", "dataType", "URL")])
-  cleanDT <- rbind(cleanDT, 
-                       data.table(fileName = c("BEADlines2015_NWT_corrected_to_NT1_2016.shp",
-                                               "BEADpolys2015_NWT_corrected_to_NT1_2016.shp"), 
-                                  dataType = c("shapefile",
-                                               "shapefile"), 
-                                  URL = c("https://drive.google.com/file/d/1sxAa0wwwt7iwiHD7zB0DDnjfqyIQjKI2",
-                                          "https://drive.google.com/file/d/1sxAa0wwwt7iwiHD7zB0DDnjfqyIQjKI2")))
-  cleanDT[,"resolution" := c(NA, 15, 30, NA, NA, NA, 15, NA, 30, NA)]
   # 3. Download and postprocess to study area, and aggregate
   allDTs <- lapply(1:NROW(cleanDT), function(INDEX){
     layName <- paste0(justName(cleanDT$fileName[INDEX]), "_500m")

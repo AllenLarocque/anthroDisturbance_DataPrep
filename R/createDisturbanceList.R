@@ -23,7 +23,7 @@ createDisturbanceList <- function(DT,
         oneLay <- lapply(1:NROW(subDT1), function(index){
 
           subDT <- subDT1[index,]
-          isMif <- identical(subDT[["dataType"]], "mif")
+          isMif <- isTRUE(as.character(subDT[["dataType"]]) == "mif")
           # A MIF row reads its local cache, so a blank URL is not a reason to skip it (below)
           if (!isMif && any(is.na(subDT[["URL"]]), 
                   is.null(subDT[["URL"]]), 
@@ -54,16 +54,10 @@ createDisturbanceList <- function(DT,
           mifTiles <- list.files(path = intDir, pattern = "[.]mif$", full.names = TRUE,
                                  ignore.case = TRUE)
           mifTiles <- mifTiles[!dir.exists(mifTiles)]
-          if (isMif && !file.exists(fullFlName) && length(mifTiles) == 0L &&
-              any(is.na(subDT[["URL"]]), subDT[["URL"]] == "")) {
-            message(crayon::red(paste0(DN, ": ", DC, " doesn't have a URL and no cached MIF layer. ",
-                                       "Returning NA")))
-            return(NA)
-          }
           if (!file.exists(fullFlName)){
             message(paste0(flName, " doesn't exist, creating..."))
             
-            if (subDT[["dataType"]] == "mif"){ # FOR mif files
+            if (isMif){ # FOR mif files
               # No download here: a fetch from a mutable URL would change the result without a
               # trace. The tiles must already be in the cache folder.
               allTiles <- mifTiles

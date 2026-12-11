@@ -208,15 +208,50 @@ test_that("a cache whose tiles all lie outside the study area gives no layer, no
   expect_null(out$roads$paved)
 })
 
-test_that("a blank-URL MIF row reads the local cache; with no cache it gives no layer", {
+test_that("a blank or NA URL MIF row with no cache stops with the cache error", {
+  skip_on_cran()
+  fx <- fixtureSpace(); log <- new.env(); log$calls <- character(); local_offline(log)
+  for (u in list("", NA_character_)) {
+    dest <- tempfile("dl_"); dir.create(dest)
+    expect_error(suppressMessages(
+      createDisturbanceList(mifDT(u), dest, fx$sa, "UT", fx$rtm, FALSE)),
+      "not in the cache.*Supply the layer through prepInputs.*or as an object")
+  }
+  expect_equal(log$calls, character())
+})
+
+test_that("a blank or NA URL MIF row reads the local cache, also with a factor dataType", {
   skip_on_cran()
   fx <- fixtureSpace(); log <- new.env(); log$calls <- character(); local_offline(log)
   dest <- tempfile("dl_"); dir.create(dest)
-  expect_null(suppressMessages(
-    createDisturbanceList(mifDT(""), dest, fx$sa, "UT", fx$rtm, FALSE))$roads$paved)
   seedTiles(dest, list(mifTile(fx$sa, 0, 50, 5), mifTile(fx$sa, 50, 100, 6)))
-  out <- suppressMessages(createDisturbanceList(mifDT(""), dest, fx$sa, "UT", fx$rtm, FALSE))
-  expect_s4_class(out$roads$paved, "SpatVector")
+  for (u in list("", NA_character_)) {
+    DT <- mifDT(u); DT[, dataType := factor(dataType)]
+    out <- suppressMessages(createDisturbanceList(DT, dest, fx$sa, "UT", fx$rtm, FALSE))
+    expect_s4_class(out$roads$paved, "SpatVector")
+  }
+})
+
+test_that("the proportions diagnostic prepares only the table's own sources, no Drive reference", {
+  skip_on_cran()
+  fx <- fixtureSpace(); log <- new.env(); log$calls <- character(); local_offline(log)
+  urls <- character()
+  fake <- function(url, ...) {
+    urls <<- c(urls, url)
+    v <- terra::vect(matrix(c(10,10, 40,10, 40,40, 10,40, 10,10), ncol = 2, byrow = TRUE),
+                     type = "polygons", crs = terra::crs(fx$sa))
+    v$Class <- "x"; v
+  }
+  old <- get("prepInputs", envir = globalenv())
+  assign("prepInputs", fake, envir = globalenv())
+  withr::defer(assign("prepInputs", old, envir = globalenv()))
+  DT <- data.table::data.table(fileName = "layer1.shp", dataType = "shapefile",
+                               dataClass = "roads", URL = "https://example.invalid/pinned/layer1.zip")
+  dest <- tempfile("dl_"); dir.create(dest)
+  suppressMessages(suppressWarnings(
+    checkDisturbanceProportions(DT, dest, fx$sa, fx$rtm)))
+  expect_equal(urls, "https://example.invalid/pinned/layer1.zip")
+  expect_false(any(grepl("drive.google", urls)))
 })
 
 test_that("a .mif.xml sidecar or a directory named .mif does not count as a tile", {
