@@ -52,18 +52,15 @@ createDisturbanceList <- function(DT,
             message(paste0(flName, " doesn't exist, creating..."))
             
             if (subDT[["dataType"]] == "mif"){ # FOR mif files
-              ID <- as_id(subDT[["URL"]])
-              isGDrive <- if (is.na(ID)) FALSE else TRUE
-              if (isGDrive){
-                drive_download(file = as_id(ID), path = file.path(intDir, subDT[["fileName"]]),
-                               overwrite = TRUE)
-                unzip(zipfile = list.files(intDir, full.names = TRUE, pattern = ".zip"), exdir = intDir)
-              } else {
-                download.file(url = subDT[["URL"]], destfile = file.path(intDir, subDT[["fileName"]]))
-                unzip(zipfile = list.files(intDir, full.names = TRUE, pattern = ".zip"), exdir = intDir)
-              }
-
+              # No download here: a fetch from a mutable URL would change the result without a
+              # trace. The tiles must already be in the cache folder.
               allTiles <- list.files(path = intDir, pattern = ".mif", full.names = TRUE)
+              if (length(allTiles) == 0L) {
+                stop(DN, "/", DC, "/", CTS, ": the MIF layer is not in the cache (no prepared ",
+                     "layer ", basename(fullFlName), " and no .mif tiles in ", intDir, ") and ",
+                     "this function does not download it. Supply the layer through prepInputs ",
+                     "(with a non-'mif' dataType) or as an object.", call. = FALSE)
+              }
               allLays <- lapply(allTiles, function(Lay){
                 lay <- terra::vect(Lay)
                 layR <- terra::project(x = lay, studyArea)

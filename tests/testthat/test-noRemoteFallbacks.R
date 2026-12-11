@@ -1,0 +1,162 @@
+## No mutable remote fallbacks: a missing disturbanceDT and a MIF layer with no prepared cache
+## stop with a clear error and never fetch. Nothing here uses the network: every fetch binding
+## is replaced by a guard that records the call and stops.
+
+## Replace a function both in its package namespace (qualified calls) and in the global
+## environment (unqualified calls from sourced module code); undone when `frame` ends.
+local_guard <- function(name, pkg, log, frame = parent.frame()) {
+  guard <- function(...) {
+    log$calls <- c(log$calls, name)
+    stop("GUARD: ", name, " was called (a fetch)", call. = FALSE)
+  }
+  testthat::local_mocked_bindings(.package = pkg, .env = frame,
+                                  !!name := guard)
+  had <- exists(name, envir = globalenv(), inherits = FALSE)
+  old <- if (had) get(name, envir = globalenv(), inherits = FALSE)
+  assign(name, guard, envir = globalenv())
+  withr::defer({
+    if (had) assign(name, old, envir = globalenv()) else rm(list = name, envir = globalenv())
+  }, envir = frame)
+  invisible(NULL)
+}
+
+modRoot <- normalizePath(testthat::test_path("..", ".."), mustWork = TRUE)
+
+## A module folder with the module source but no data/disturbanceDT.csv
+local_module_copy <- function(withCsv = NULL, frame = parent.frame()) {
+  mp <- tempfile("mods_"); md <- file.path(mp, "anthroDisturbance_DataPrep")
+  dir.create(file.path(md, "data"), recursive = TRUE)
+  file.copy(file.path(modRoot, "anthroDisturbance_DataPrep.R"), md)
+  file.copy(file.path(modRoot, "R"), md, recursive = TRUE)
+  if (!is.null(withCsv)) data.table::fwrite(withCsv, file.path(md, "data", "disturbanceDT.csv"))
+  withr::defer(unlink(mp, recursive = TRUE), envir = frame)
+  mp
+}
+
+fixtureSpace <- function() {
+  rtm <- terra::rast(nrows = 10, ncols = 10, xmin = 0, xmax = 100, ymin = 0, ymax = 100, vals = 1)
+  terra::crs(rtm) <- "EPSG:3857"
+  sa <- terra::as.polygons(terra::ext(rtm)); terra::crs(sa) <- terra::crs(rtm)
+  list(rtm = rtm, sa = sa)
+}
+
+tinyDT <- function() {
+  data.table::data.table(dataName = "mining", dataClass = "potentialMining", classToSearch = "",
+                         fieldToSearch = "", URL = "", fileName = NA_character_,
+                         dataType = "raster")
+}
+
+runInit <- function(mp, ..., extra = list()) {
+  fx <- fixtureSpace()
+  suppressWarnings(suppressMessages(SpaDES.core::simInit(
+    modules = "anthroDisturbance_DataPrep",
+    paths = list(modulePath = mp, inputPath = tempfile(), outputPath = tempfile(),
+                 cachePath = tempfile()),
+    objects = c(list(studyArea = fx$sa, rasterToMatch = fx$rtm), extra),
+    times = list(start = 0, end = 1))))
+}
+
+test_that("init without disturbanceDT or a local CSV errors and does not fetch", {
+  skip_on_cran()
+  log <- new.env(); log$calls <- character()
+  local_guard("prepInputs", "reproducible", log)
+  local_guard("download.file", "utils", log)
+  local_guard("drive_download", "googledrive", log)
+  mp <- local_module_copy()
+  expect_error(runInit(mp), "disturbanceDT")
+  expect_equal(log$calls, character())
+})
+
+test_that("init with a supplied disturbanceDT works and does not fetch", {
+  skip_on_cran()
+  log <- new.env(); log$calls <- character()
+  local_guard("prepInputs", "reproducible", log)
+  local_guard("download.file", "utils", log)
+  local_guard("drive_download", "googledrive", log)
+  mp <- local_module_copy()
+  sim <- runInit(mp, extra = list(disturbanceDT = tinyDT()))
+  expect_s4_class(sim, "simList")
+  expect_equal(sim$disturbanceDT, tinyDT())
+  expect_equal(log$calls, character())
+})
+
+test_that("init with a local disturbanceDT.csv in the module data folder works", {
+  skip_on_cran()
+  log <- new.env(); log$calls <- character()
+  local_guard("prepInputs", "reproducible", log)
+  local_guard("download.file", "utils", log)
+  local_guard("drive_download", "googledrive", log)
+  mp <- local_module_copy(withCsv = tinyDT())
+  sim <- runInit(mp)
+  expect_equal(nrow(sim$disturbanceDT), 1L)
+  expect_equal(sim$disturbanceDT$dataClass, "potentialMining")
+  expect_equal(log$calls, character())
+})
+
+mifDT <- function(url) {
+  data.table::data.table(dataName = "roads", dataClass = "paved", classToSearch = "ROAD",
+                         fieldToSearch = "", URL = url, fileName = "tiles.zip",
+                         dataType = "mif")
+}
+
+test_that("a MIF layer with an empty prepared cache errors and does not fetch", {
+  skip_on_cran()
+  fx <- fixtureSpace()
+  for (url in c("https://example.invalid/tiles.zip",
+                "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view")) {
+    log <- new.env(); log$calls <- character()
+    local_guard("download.file", "utils", log)
+    local_guard("drive_download", "googledrive", log)
+    local_guard("prepInputs", "reproducible", log)
+    dest <- tempfile("dl_"); dir.create(dest)
+    expect_error(
+      suppressMessages(createDisturbanceList(mifDT(url), dest, fx$sa, "UT", fx$rtm, FALSE)),
+      "does not download")
+    expect_equal(log$calls, character())
+  }
+})
+
+test_that("a MIF layer with a populated prepared cache is read from the cache", {
+  skip_on_cran()
+  fx <- fixtureSpace()
+  log <- new.env(); log$calls <- character()
+  local_guard("download.file", "utils", log)
+  local_guard("drive_download", "googledrive", log)
+  local_guard("prepInputs", "reproducible", log)
+  dest <- tempfile("dl_"); dir.create(dest)
+  flName <- paste("UT", "roads", "paved", "ROAD", 1, sep = "_")
+  intDir <- file.path(dest, flName); dir.create(intDir)
+  cached <- terra::vect(matrix(c(10,10, 20,10, 20,20, 10,20, 10,10), ncol = 2, byrow = TRUE),
+                        type = "polygons", crs = terra::crs(fx$sa))
+  terra::writeVector(cached, file.path(intDir, paste0(flName, "_", digest::digest(fx$sa), ".shp")),
+                     filetype = "ESRI Shapefile")
+  out <- suppressMessages(createDisturbanceList(mifDT("https://example.invalid/tiles.zip"),
+                                                dest, fx$sa, "UT", fx$rtm, FALSE))
+  expect_s4_class(out$roads$paved, "SpatVector")
+  expect_equal(nrow(out$roads$paved), 1L)
+  expect_equal(log$calls, character())
+})
+
+test_that("a MIF layer whose .mif tiles are already in the cache folder is processed without a fetch", {
+  skip_on_cran()
+  fx <- fixtureSpace()
+  log <- new.env(); log$calls <- character()
+  local_guard("download.file", "utils", log)
+  local_guard("drive_download", "googledrive", log)
+  local_guard("prepInputs", "reproducible", log)
+  dest <- tempfile("dl_"); dir.create(dest)
+  intDir <- file.path(dest, paste("UT", "roads", "paved", "ROAD", 1, sep = "_")); dir.create(intDir)
+  tile <- function(x0, x1, value) {
+    v <- terra::vect(matrix(c(x0,0, x1,0, x1,100, x0,100, x0,0), ncol = 2, byrow = TRUE),
+                     type = "polygons", crs = terra::crs(fx$sa))
+    v$ROAD_class <- value
+    v
+  }
+  terra::writeVector(tile(0, 50, 5), file.path(intDir, "tile1.mif"), filetype = "MapInfo File")
+  terra::writeVector(tile(50, 100, 6), file.path(intDir, "tile2.mif"), filetype = "MapInfo File")
+  out <- suppressMessages(createDisturbanceList(mifDT("https://example.invalid/tiles.zip"),
+                                                dest, fx$sa, "UT", fx$rtm, FALSE))
+  expect_s4_class(out$roads$paved, "SpatVector")
+  expect_gte(nrow(out$roads$paved), 1L)
+  expect_equal(log$calls, character())
+})

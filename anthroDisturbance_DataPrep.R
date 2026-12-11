@@ -127,10 +127,13 @@ defineModule(sim, list(
                                "(.tif, which will be converted into shapefile), ",
                                "and 'mif' (which will be read as a shapefile).",
                                
-                               "It defaults to an example in the Northwest ",
-                               "Territories and needs to be provided if the ",
-                               "study area is not in this region (i.e., union ",
-                               "of BCR6 and NT1)"), 
+                               "It is never downloaded: supply it as an object, ",
+                               "or as data/disturbanceDT.csv in the module ",
+                               "folder (the sourceURL is an example for the ",
+                               "Northwest Territories, union of BCR6 and NT1). ",
+                               "'mif' layers are not downloaded either: their ",
+                               ".mif tiles must already be in the layer's ",
+                               "cache folder."), 
                  sourceURL = "https://raw.githubusercontent.com/tati-micheletti/anthroDisturbance_DataPrep/refs/heads/main/data/disturbanceDT.csv"),
     expectsInput(objectName = "studyArea", 
                  objectClass = "SpatVector", 
@@ -263,13 +266,10 @@ doEvent.anthroDisturbance_DataPrep = function(sim, eventTime, eventType) {
       print("disturbanceDT found in data! Loading..." )
       sim$disturbanceDT <- data.table::fread(file.path(dPath, "disturbanceDT.csv"))
     } else {
-      print("disturbanceDT NOT found in data! Downloading..." )
-      sim$disturbanceDT <- prepInputs(url = extractURL("disturbanceDT"),
-                                      targetFile = "disturbanceDT.csv",
-                                      destinationPath = dPath,
-                                      fun = "data.table::fread",
-                                      header = TRUE, 
-                                      userTags = "disturbanceDT")
+      stop("disturbanceDT was not supplied and there is no file ",
+           file.path(dPath, "disturbanceDT.csv"), ". The module no longer downloads a ",
+           "default table: supply `disturbanceDT` as an object (a data.table), or place ",
+           "the CSV in the module's data folder.", call. = FALSE)
     }
     warning(paste0("disturbanceDT was not supplied. Defaulting to an example from ",
                    " Northwest Territories"), immediate. = TRUE)
