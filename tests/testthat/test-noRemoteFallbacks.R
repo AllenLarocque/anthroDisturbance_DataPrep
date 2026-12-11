@@ -275,3 +275,33 @@ test_that("the proportions diagnostic does not fetch a MIF row", {
     "proportions.*MIF")
   expect_equal(log$calls, character())
 })
+
+test_that("the proportions diagnostic with only potential rows prepares nothing and does not fail", {
+  skip_on_cran()
+  fx <- fixtureSpace(); log <- new.env(); log$calls <- character(); local_offline(log)
+  DT <- data.table::data.table(fileName = "p.shp", dataType = "shapefile",
+                               dataClass = "potentialWind", URL = "https://example.invalid/p.zip")
+  dest <- tempfile("dl_"); dir.create(dest)
+  expect_no_error(suppressMessages(
+    checkDisturbanceProportions(DT, dest, fx$sa, fx$rtm)))
+  expect_equal(log$calls, character())   # prepInputs guard never called
+})
+
+test_that("the proportions diagnostic whose only layer is empty does not fail", {
+  skip_on_cran()
+  fx <- fixtureSpace(); log <- new.env(); log$calls <- character(); local_offline(log)
+  calls <- 0L
+  fake <- function(url, ...) {
+    calls <<- calls + 1L
+    r <- terra::rast(fx$rtm); terra::values(r) <- 0; r
+  }
+  old <- get("prepInputs", envir = globalenv())
+  assign("prepInputs", fake, envir = globalenv())
+  withr::defer(assign("prepInputs", old, envir = globalenv()))
+  DT <- data.table::data.table(fileName = "e.tif", dataType = "raster",
+                               dataClass = "roads", URL = "https://example.invalid/e.zip")
+  dest <- tempfile("dl_"); dir.create(dest)
+  expect_no_error(suppressMessages(suppressWarnings(
+    checkDisturbanceProportions(DT, dest, fx$sa, fx$rtm))))
+  expect_equal(calls, 1L)
+})

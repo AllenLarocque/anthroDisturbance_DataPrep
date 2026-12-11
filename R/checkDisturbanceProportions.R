@@ -25,6 +25,10 @@ checkDisturbanceProportions <- function(DT,
   # Google Drive file id with no version or checksum: a mutable fallback, removed. To compare with
   # a reference layer, add it to the table.)
   cleanDT <- unique(DT[!rowsToRemove, c("fileName", "dataType", "URL")])
+  if (NROW(cleanDT) == 0L) {
+    message("checkDisturbanceProportions: no non-potential rows to check. Nothing was prepared.")
+    return(invisible(NULL))
+  }
   # 3. Download and postprocess to study area, and aggregate
   allDTs <- lapply(1:NROW(cleanDT), function(INDEX){
     layName <- paste0(justName(cleanDT$fileName[INDEX]), "_500m")
@@ -119,7 +123,11 @@ checkDisturbanceProportions <- function(DT,
   allBuffered <- lapply(allDTs,"[[", "bufferedRaster")
   allBuffered <- allBuffered[!unlist(lapply(allBuffered, is.null))]
   
-  for (i in 1:length(allBuffered)){
+  if (length(allBuffered) == 0L) {
+    message("checkDisturbanceProportions: every layer was empty. No disturbed area to report.")
+    return(invisible(NULL))
+  }
+  for (i in seq_along(allBuffered)){
     bufferedAnthropogenicDisturbance500m[which(allBuffered[[i]][] == 1)] <- 1
   }
   distTable <- table(bufferedAnthropogenicDisturbance500m[])

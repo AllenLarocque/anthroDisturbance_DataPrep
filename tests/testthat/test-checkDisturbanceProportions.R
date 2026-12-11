@@ -83,7 +83,7 @@ make_fake_prep <- function(rtm, requested = NULL) {
 
 # Minimal disturbances table the function consumes
 # After filtering out "potential" the function prepares only these rows.
-# That is 8 rows (3 of them rasters, one of them empty), plus one 'potential' row that is dropped.
+# That is 8 rows (4 of them rasters, one of them empty), plus one 'potential' row that is dropped.
 make_DT <- function() {
   data.table(
     fileName  = c(
@@ -277,5 +277,6 @@ test_that("Only the table's own sources are prepared: no Google Drive reference 
   # one output folder per prepared, non-empty table layer; none for reference layers
   dirs <- basename(list.dirs(tmp, recursive = FALSE))
   expect_false(any(grepl("BEAD", dirs)))
-  expect_true(all(dirs %in% paste0(sub("\\..*$", "", DT$fileName), "_500m")))
+  prepared <- DT$fileName[!grepl("potential", DT$dataClass) & DT$fileName != "empty_raster"]
+  expect_setequal(dirs, paste0(prepared, "_500m"))   # not the potential row, not the empty raster
 })
