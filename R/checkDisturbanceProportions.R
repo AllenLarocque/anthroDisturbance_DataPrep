@@ -14,6 +14,13 @@ checkDisturbanceProportions <- function(DT,
   # James' layer! (Seen the metadata from the linearDisturbances_NT1_BCR6_clipped.shp.xml, it matches the 
   # "BEADlines name)
   
+  # A MIF row is only ever read from the local cache (see createDisturbanceList), never fetched:
+  # this check would have to prepare it from its URL, so it stops instead
+  if (any(DT[!rowsToRemove][["dataType"]] %in% "mif")) {
+    stop("checkDisturbanceProportions: the proportions check cannot use a non-potential MIF row ",
+         "(dataType 'mif'): it would have to download it. Set checkDisturbanceProportions = FALSE, ",
+         "or supply that layer as a shapefile or an object.", call. = FALSE)
+  }
   # 2. Subset unique datasets + add 2015 layer from James 30m
   cleanDT <- unique(DT[!rowsToRemove, c("fileName", "dataType", "URL")])
   cleanDT <- rbind(cleanDT, 

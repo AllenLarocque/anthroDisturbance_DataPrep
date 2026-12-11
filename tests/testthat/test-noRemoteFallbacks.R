@@ -20,6 +20,20 @@ local_guard <- function(name, pkg, log, frame = parent.frame()) {
   invisible(NULL)
 }
 
+## The offline boundary of the plan: unroutable proxies for any child or client, and a guard on
+## base::url. Undone when `frame` ends.
+local_offline <- function(log, frame = parent.frame()) {
+  withr::local_envvar(c(http_proxy = "http://127.0.0.1:9", https_proxy = "http://127.0.0.1:9",
+                        HTTP_PROXY = "http://127.0.0.1:9", HTTPS_PROXY = "http://127.0.0.1:9"),
+                      .local_envir = frame)
+  testthat::local_mocked_bindings(
+    url = function(...) { log$calls <- c(log$calls, "url"); stop("GUARD: url was called") },
+    .package = "base", .env = frame)
+  local_guard("prepInputs", "reproducible", log, frame)
+  local_guard("download.file", "utils", log, frame)
+  local_guard("drive_download", "googledrive", log, frame)
+}
+
 modRoot <- normalizePath(testthat::test_path("..", ".."), mustWork = TRUE)
 
 ## A module folder with the module source but no data/disturbanceDT.csv
@@ -59,20 +73,16 @@ runInit <- function(mp, ..., extra = list()) {
 test_that("init without disturbanceDT or a local CSV errors and does not fetch", {
   skip_on_cran()
   log <- new.env(); log$calls <- character()
-  local_guard("prepInputs", "reproducible", log)
-  local_guard("download.file", "utils", log)
-  local_guard("drive_download", "googledrive", log)
+  local_offline(log)
   mp <- local_module_copy()
-  expect_error(runInit(mp), "disturbanceDT")
+  expect_error(runInit(mp), "no file .*disturbanceDT.csv.*supply `disturbanceDT` as an object")
   expect_equal(log$calls, character())
 })
 
 test_that("init with a supplied disturbanceDT works and does not fetch", {
   skip_on_cran()
   log <- new.env(); log$calls <- character()
-  local_guard("prepInputs", "reproducible", log)
-  local_guard("download.file", "utils", log)
-  local_guard("drive_download", "googledrive", log)
+  local_offline(log)
   mp <- local_module_copy()
   sim <- runInit(mp, extra = list(disturbanceDT = tinyDT()))
   expect_s4_class(sim, "simList")
@@ -83,9 +93,7 @@ test_that("init with a supplied disturbanceDT works and does not fetch", {
 test_that("init with a local disturbanceDT.csv in the module data folder works", {
   skip_on_cran()
   log <- new.env(); log$calls <- character()
-  local_guard("prepInputs", "reproducible", log)
-  local_guard("download.file", "utils", log)
-  local_guard("drive_download", "googledrive", log)
+  local_offline(log)
   mp <- local_module_copy(withCsv = tinyDT())
   sim <- runInit(mp)
   expect_equal(nrow(sim$disturbanceDT), 1L)
@@ -105,13 +113,11 @@ test_that("a MIF layer with an empty prepared cache errors and does not fetch", 
   for (url in c("https://example.invalid/tiles.zip",
                 "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view")) {
     log <- new.env(); log$calls <- character()
-    local_guard("download.file", "utils", log)
-    local_guard("drive_download", "googledrive", log)
-    local_guard("prepInputs", "reproducible", log)
+    local_offline(log)
     dest <- tempfile("dl_"); dir.create(dest)
     expect_error(
       suppressMessages(createDisturbanceList(mifDT(url), dest, fx$sa, "UT", fx$rtm, FALSE)),
-      "does not download")
+      "not in the cache.*Supply the layer through prepInputs.*or as an object")
     expect_equal(log$calls, character())
   }
 })
@@ -120,9 +126,7 @@ test_that("a MIF layer with a populated prepared cache is read from the cache", 
   skip_on_cran()
   fx <- fixtureSpace()
   log <- new.env(); log$calls <- character()
-  local_guard("download.file", "utils", log)
-  local_guard("drive_download", "googledrive", log)
-  local_guard("prepInputs", "reproducible", log)
+  local_offline(log)
   dest <- tempfile("dl_"); dir.create(dest)
   flName <- paste("UT", "roads", "paved", "ROAD", 1, sep = "_")
   intDir <- file.path(dest, flName); dir.create(intDir)
@@ -141,9 +145,7 @@ test_that("a MIF layer whose .mif tiles are already in the cache folder is proce
   skip_on_cran()
   fx <- fixtureSpace()
   log <- new.env(); log$calls <- character()
-  local_guard("download.file", "utils", log)
-  local_guard("drive_download", "googledrive", log)
-  local_guard("prepInputs", "reproducible", log)
+  local_offline(log)
   dest <- tempfile("dl_"); dir.create(dest)
   intDir <- file.path(dest, paste("UT", "roads", "paved", "ROAD", 1, sep = "_")); dir.create(intDir)
   tile <- function(x0, x1, value) {
@@ -158,5 +160,83 @@ test_that("a MIF layer whose .mif tiles are already in the cache folder is proce
                                                 dest, fx$sa, "UT", fx$rtm, FALSE))
   expect_s4_class(out$roads$paved, "SpatVector")
   expect_gte(nrow(out$roads$paved), 1L)
+  expect_equal(log$calls, character())
+})
+
+mifTile <- function(sa, x0, x1, value, field = "ROAD_class") {
+  v <- terra::vect(matrix(c(x0,0, x1,0, x1,100, x0,100, x0,0), ncol = 2, byrow = TRUE),
+                   type = "polygons", crs = terra::crs(sa))
+  v[[field]] <- value
+  v
+}
+seedTiles <- function(dest, tiles, nm = "UT_roads_paved_ROAD_1") {
+  intDir <- file.path(dest, nm); dir.create(intDir, showWarnings = FALSE)
+  for (i in seq_along(tiles))
+    terra::writeVector(tiles[[i]], file.path(intDir, paste0("tile", i, ".mif")),
+                       filetype = "MapInfo File")
+  intDir
+}
+
+test_that("a cache with a single intersecting tile works", {
+  skip_on_cran()
+  fx <- fixtureSpace(); log <- new.env(); log$calls <- character(); local_offline(log)
+  dest <- tempfile("dl_"); dir.create(dest)
+  seedTiles(dest, list(mifTile(fx$sa, 0, 50, 5)))
+  out <- suppressMessages(createDisturbanceList(mifDT("https://example.invalid/t.zip"),
+                                                dest, fx$sa, "UT", fx$rtm, FALSE))
+  expect_s4_class(out$roads$paved, "SpatVector")
+  expect_gte(nrow(out$roads$paved), 1L)
+})
+
+test_that("one intersecting tile among tiles wholly outside the study area works", {
+  skip_on_cran()
+  fx <- fixtureSpace(); log <- new.env(); log$calls <- character(); local_offline(log)
+  dest <- tempfile("dl_"); dir.create(dest)
+  seedTiles(dest, list(mifTile(fx$sa, 0, 50, 5), mifTile(fx$sa, 500, 600, 6)))
+  out <- suppressMessages(createDisturbanceList(mifDT("https://example.invalid/t.zip"),
+                                                dest, fx$sa, "UT", fx$rtm, FALSE))
+  expect_s4_class(out$roads$paved, "SpatVector")
+})
+
+test_that("a cache whose tiles all lie outside the study area gives no layer, not an error", {
+  skip_on_cran()
+  fx <- fixtureSpace(); log <- new.env(); log$calls <- character(); local_offline(log)
+  dest <- tempfile("dl_"); dir.create(dest)
+  seedTiles(dest, list(mifTile(fx$sa, 500, 600, 6)))
+  out <- suppressMessages(createDisturbanceList(mifDT("https://example.invalid/t.zip"),
+                                                dest, fx$sa, "UT", fx$rtm, FALSE))
+  expect_null(out$roads$paved)
+})
+
+test_that("a blank-URL MIF row reads the local cache; with no cache it gives no layer", {
+  skip_on_cran()
+  fx <- fixtureSpace(); log <- new.env(); log$calls <- character(); local_offline(log)
+  dest <- tempfile("dl_"); dir.create(dest)
+  expect_null(suppressMessages(
+    createDisturbanceList(mifDT(""), dest, fx$sa, "UT", fx$rtm, FALSE))$roads$paved)
+  seedTiles(dest, list(mifTile(fx$sa, 0, 50, 5), mifTile(fx$sa, 50, 100, 6)))
+  out <- suppressMessages(createDisturbanceList(mifDT(""), dest, fx$sa, "UT", fx$rtm, FALSE))
+  expect_s4_class(out$roads$paved, "SpatVector")
+})
+
+test_that("a .mif.xml sidecar or a directory named .mif does not count as a tile", {
+  skip_on_cran()
+  fx <- fixtureSpace(); log <- new.env(); log$calls <- character(); local_offline(log)
+  dest <- tempfile("dl_"); dir.create(dest)
+  intDir <- seedTiles(dest, list())
+  file.create(file.path(intDir, "tile1.mif.xml")); dir.create(file.path(intDir, "x.mif"))
+  expect_error(suppressMessages(createDisturbanceList(mifDT("https://example.invalid/t.zip"),
+                                                      dest, fx$sa, "UT", fx$rtm, FALSE)),
+               "not in the cache")
+})
+
+test_that("the proportions diagnostic does not fetch a MIF row", {
+  skip_on_cran()
+  fx <- fixtureSpace(); log <- new.env(); log$calls <- character(); local_offline(log)
+  dest <- tempfile("dl_"); dir.create(dest)
+  seedTiles(dest, list(mifTile(fx$sa, 0, 50, 5), mifTile(fx$sa, 50, 100, 6)))
+  expect_error(suppressMessages(
+    createDisturbanceList(mifDT("https://example.invalid/t.zip"), dest, fx$sa, "UT", fx$rtm, TRUE)),
+    "proportions.*MIF")
   expect_equal(log$calls, character())
 })

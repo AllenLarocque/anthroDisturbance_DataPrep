@@ -23,7 +23,9 @@ createDisturbanceList <- function(DT,
         oneLay <- lapply(1:NROW(subDT1), function(index){
 
           subDT <- subDT1[index,]
-          if (any(is.na(subDT[["URL"]]), 
+          isMif <- identical(subDT[["dataType"]], "mif")
+          # A MIF row reads its local cache, so a blank URL is not a reason to skip it (below)
+          if (!isMif && any(is.na(subDT[["URL"]]), 
                   is.null(subDT[["URL"]]), 
                   subDT[["URL"]] == "")){
             message(crayon::red(paste0(DN, ": ", DC, " doesn't have a URL. This should be fine for ",
@@ -48,13 +50,23 @@ createDisturbanceList <- function(DT,
           saDigest <- digest::digest(studyArea)
           fullFlName <- file.path(intDir, paste0(flName, "_", saDigest, ".shp"))
           
+          # MIF tiles already in the layer's cache folder (a literal .mif extension, files only)
+          mifTiles <- list.files(path = intDir, pattern = "[.]mif$", full.names = TRUE,
+                                 ignore.case = TRUE)
+          mifTiles <- mifTiles[!dir.exists(mifTiles)]
+          if (isMif && !file.exists(fullFlName) && length(mifTiles) == 0L &&
+              any(is.na(subDT[["URL"]]), subDT[["URL"]] == "")) {
+            message(crayon::red(paste0(DN, ": ", DC, " doesn't have a URL and no cached MIF layer. ",
+                                       "Returning NA")))
+            return(NA)
+          }
           if (!file.exists(fullFlName)){
             message(paste0(flName, " doesn't exist, creating..."))
             
             if (subDT[["dataType"]] == "mif"){ # FOR mif files
               # No download here: a fetch from a mutable URL would change the result without a
               # trace. The tiles must already be in the cache folder.
-              allTiles <- list.files(path = intDir, pattern = ".mif", full.names = TRUE)
+              allTiles <- mifTiles
               if (length(allTiles) == 0L) {
                 stop(DN, "/", DC, "/", CTS, ": the MIF layer is not in the cache (no prepared ",
                      "layer ", basename(fullFlName), " and no .mif tiles in ", intDir, ") and ",
@@ -78,7 +90,13 @@ createDisturbanceList <- function(DT,
                 return(rasLay)
               })
               allLays <- allLays[!sapply(allLays, is.null)]
-              layRas <- do.call(what = terra::mosaic, args = allLays)
+              if (length(allLays) == 0L) {
+                message(crayon::red(paste0("No MIF tile of ", DC, " (", CTS, ") intersects the studyArea")))
+                return(NA)
+              }
+              # mosaic() needs two or more rasters
+              layRas <- if (length(allLays) == 1L) allLays[[1]] else
+                do.call(what = terra::mosaic, args = allLays)
               lay <- terra::as.polygons(layRas)
             } else {
               FUN <- if (subDT[["dataType"]] %in% c("gdb", "shapefile", "mif")) "terra::vect" else
