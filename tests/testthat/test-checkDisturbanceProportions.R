@@ -21,13 +21,14 @@ make_fixture_space <- function() {
   list(rtm = rtm, sa = sa)
 }
 
-# A prepInputs stub that returns synthetic layers based on URL
-# A prepInputs stub that returns synthetic layers based on URL
 # A prepInputs stub that returns synthetic layers based on URL.
-# - Known URLs → specific vectors/rasters (as before)
-# - Any OTHER URL (e.g., Google Drive extras the function appends) → a small non-empty raster
-make_fake_prep <- function(rtm) {
+# - Known URLs → specific vectors/rasters
+# - Any OTHER URL → an error: the function prepares only the table's own sources (it no longer
+#   adds reference layers from Google Drive), so an unknown source is a defect.
+# Every requested URL is appended to `requested` (an environment with a character `urls`), if given.
+make_fake_prep <- function(rtm, requested = NULL) {
   function(url, destinationPath, ...) {
+    if (!is.null(requested)) requested$urls <- c(requested$urls, url)
     crs_str <- terra::crs(rtm)
     
     # --- vectors -------------------------------------------------------------
@@ -75,21 +76,14 @@ make_fake_prep <- function(rtm) {
       v <- terra::vect("POINT (2500 2500)", crs = crs_str); v$Class <- "potential"; return(v)
     }
     
-    # --- FALLBACK for any unknown / hard-coded external URL -----------------
-    # The function may append Google Drive or http(s) URLs and then call terra::aggregate().
-    # Return a small non-empty raster so aggregate(), polygonization, etc. all work.
-    rr <- rtm
-    m <- matrix(0, nrow = nrow(rr), ncol = ncol(rr))
-    m[8:9, 8:9] <- 1  # tiny patch
-    terra::values(rr) <- as.vector(t(m))
-    return(rr)
+    stop("Unexpected source requested: ", url)
   }
 }
 
 
 # Minimal disturbances table the function consumes
 # After filtering out "potential" the function prepares only these rows.
-# Rasters are placed at positions 2,3,7,9 (to align with the function’s 10-length resolution vector).
+# That is 8 rows (3 of them rasters, one of them empty), plus one 'potential' row that is dropped.
 make_DT <- function() {
   data.table(
     fileName  = c(
@@ -258,4 +252,30 @@ testthat::test_that("Buffered rasters: cells inside a buffered disturbance are 1
     testthat::expect_true(all(strictlyInside %in% ones), info = layName)
     testthat::expect_true(all(ones %in% touching), info = layName)
   }
+})
+
+test_that("Only the table's own sources are prepared: no Google Drive reference layers, no extra outputs", {
+  fx  <- make_fixture_space()
+  tmp <- tempfile(pattern = "cdp_out5_"); dir.create(tmp, showWarnings = FALSE)
+
+  requested <- new.env(); requested$urls <- character()
+  mockery::stub(checkDisturbanceProportions, "prepInputs", make_fake_prep(fx$rtm, requested))
+
+  suppressMessages(suppressWarnings(invisible(checkDisturbanceProportions(
+    DT              = make_DT(),
+    destinationPath = tmp,
+    studyArea       = fx$sa,
+    rasterToMatch   = fx$rtm
+  ))))
+
+  DT <- make_DT()
+  expected <- DT$URL[!grepl("potential", DT$dataClass)]
+  expect_setequal(requested$urls, expected)            # nothing added, potential row skipped
+  expect_equal(length(requested$urls), length(expected))
+  expect_false(any(grepl("drive.google|BEAD", requested$urls, ignore.case = TRUE)))
+
+  # one output folder per prepared, non-empty table layer; none for reference layers
+  dirs <- basename(list.dirs(tmp, recursive = FALSE))
+  expect_false(any(grepl("BEAD", dirs)))
+  expect_true(all(dirs %in% paste0(sub("\\..*$", "", DT$fileName), "_500m")))
 })
