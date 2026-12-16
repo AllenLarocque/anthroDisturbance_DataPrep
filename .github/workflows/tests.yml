@@ -81,10 +81,31 @@ jobs:
             "Require", "xml2", "digest", "tictoc",
             "DT", "htmltools", "htmlwidgets", "BH", "RApiSerialize",
             "Rcpp", "RcppParallel", "stringfish", "stringi",
-            "zip", "googledrive", "rlang", "vctrs", "pillar", "purrr", "tibble"
+            "zip", "googledrive", "rlang", "vctrs", "pillar", "purrr", "tibble",
+            # the module's own packages, and what the pinned packages below need
+            "crayon", "ggplot2", "R.utils", "quickPlot", "cli", "codetools", "filelock", "fpCompare",
+            "fs", "igraph", "lobstr", "pak", "qs2", "sys", "whisker"
           )
           missing <- cran_packages[!vapply(cran_packages, requireNamespace, logical(1), quietly = TRUE)]
           if (length(missing)) install.packages(missing)
+          RS
+
+      - name: Install pinned SpaDES packages
+        env:
+          GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          Rscript --vanilla - <<'RS'
+          options(repos = c(CRAN = "https://packagemanager.posit.co/cran/__linux__/noble/2026-01-05"))
+          if (!requireNamespace("remotes", quietly = TRUE)) install.packages("remotes")
+          # the same commits as anthroDisturbance_Generator's tests.yml
+          pins <- c(Require = "e41bb255c1e4e5b7514eca0c125e9c376d794375",
+                    reproducible = "8d52c58249b3d2f348ef1cdd121d808e50f3db59",
+                    SpaDES.core = "abcea6ff234e75a05ec6228a697d9e357da2449c")
+          for (p in names(pins)) {
+            remotes::install_github(paste0("PredictiveEcology/", p), ref = pins[[p]],
+                                    dependencies = FALSE, upgrade = "never", force = TRUE)
+          }
+          stopifnot(requireNamespace("SpaDES.core"))
           RS
 
       - name: Install anthroDisturbanceUtils
