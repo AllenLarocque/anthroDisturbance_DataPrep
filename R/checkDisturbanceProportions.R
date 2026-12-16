@@ -14,16 +14,21 @@ checkDisturbanceProportions <- function(DT,
   # James' layer! (Seen the metadata from the linearDisturbances_NT1_BCR6_clipped.shp.xml, it matches the 
   # "BEADlines name)
   
-  # 2. Subset unique datasets + add 2015 layer from James 30m
+  # A MIF row is only ever read from the local cache (see createDisturbanceList), never fetched:
+  # this check would have to prepare it from its URL, so it stops instead
+  if (any(DT[!rowsToRemove][["dataType"]] %in% "mif")) {
+    stop("checkDisturbanceProportions: the proportions check cannot use a non-potential MIF row ",
+         "(dataType 'mif'): it would have to download it. Set checkDisturbanceProportions = FALSE, ",
+         "or supply that layer as a shapefile or an object.", call. = FALSE)
+  }
+  # Only the table's own sources are prepared. (Two reference layers used to be added here from a
+  # Google Drive file id with no version or checksum: a mutable fallback, removed. To compare with
+  # a reference layer, add it to the table.)
   cleanDT <- unique(DT[!rowsToRemove, c("fileName", "dataType", "URL")])
-  cleanDT <- rbind(cleanDT, 
-                       data.table(fileName = c("BEADlines2015_NWT_corrected_to_NT1_2016.shp",
-                                               "BEADpolys2015_NWT_corrected_to_NT1_2016.shp"), 
-                                  dataType = c("shapefile",
-                                               "shapefile"), 
-                                  URL = c("https://drive.google.com/file/d/1sxAa0wwwt7iwiHD7zB0DDnjfqyIQjKI2",
-                                          "https://drive.google.com/file/d/1sxAa0wwwt7iwiHD7zB0DDnjfqyIQjKI2")))
-  cleanDT[,"resolution" := c(NA, 15, 30, NA, NA, NA, 15, NA, 30, NA)]
+  if (NROW(cleanDT) == 0L) {
+    message("checkDisturbanceProportions: no non-potential rows to check. Nothing was prepared.")
+    return(invisible(NULL))
+  }
   # 3. Download and postprocess to study area, and aggregate
   allDTs <- lapply(1:NROW(cleanDT), function(INDEX){
     layName <- paste0(justName(cleanDT$fileName[INDEX]), "_500m")
@@ -118,7 +123,11 @@ checkDisturbanceProportions <- function(DT,
   allBuffered <- lapply(allDTs,"[[", "bufferedRaster")
   allBuffered <- allBuffered[!unlist(lapply(allBuffered, is.null))]
   
-  for (i in 1:length(allBuffered)){
+  if (length(allBuffered) == 0L) {
+    message("checkDisturbanceProportions: every layer was empty. No disturbed area to report.")
+    return(invisible(NULL))
+  }
+  for (i in seq_along(allBuffered)){
     bufferedAnthropogenicDisturbance500m[which(allBuffered[[i]][] == 1)] <- 1
   }
   distTable <- table(bufferedAnthropogenicDisturbance500m[])

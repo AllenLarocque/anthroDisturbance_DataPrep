@@ -594,23 +594,12 @@ testthat::test_that("createDisturbanceList: .mif tiles are rasterized by their v
     v$E1_class <- value
     v
   }
-  fake_download <- function(url, destfile, ...) {
-    terra::writeVector(tile(0, 50, 10), file.path(dirname(destfile), "tile1.mif"), filetype = "MapInfo File")
-    terra::writeVector(tile(50, 100, 20), file.path(dirname(destfile), "tile2.mif"), filetype = "MapInfo File")
-    file.create(destfile)
-    invisible(0L)
-  }
-  fake_checkPath <- function(path, create = FALSE) {
-    if (isTRUE(create) && !dir.exists(path)) dir.create(path, recursive = TRUE, showWarnings = FALSE)
-    normalizePath(path, winslash = "/", mustWork = FALSE)
-  }
+  # the tiles are already in the layer's cache folder: nothing is downloaded
+  intDir <- file.path(dest, "UT_Energy_potentialWindTurbines_E1_1"); dir.create(intDir)
+  terra::writeVector(tile(0, 50, 10), file.path(intDir, "tile1.mif"), filetype = "MapInfo File")
+  terra::writeVector(tile(50, 100, 20), file.path(intDir, "tile2.mif"), filetype = "MapInfo File")
 
   f <- createDisturbanceList
-  mockery::stub(f, "as_id", function(x) NA)   # not a Google Drive link
-  mockery::stub(f, "download.file", fake_download)
-  mockery::stub(f, "unzip", function(...) invisible(NULL))
-  mockery::stub(f, "checkPath", fake_checkPath)
-
   out <- suppressMessages(f(DT, dest, sa, "UT", rtm, FALSE))
   lay <- out$Energy$potentialWindTurbines
   testthat::expect_s4_class(lay, "SpatVector")
