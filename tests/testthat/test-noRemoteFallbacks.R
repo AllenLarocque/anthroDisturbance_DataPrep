@@ -141,6 +141,35 @@ test_that("a MIF layer with a populated prepared cache is read from the cache", 
   expect_equal(log$calls, character())
 })
 
+test_that("a MIF layer prepared under an older digest, without its tiles, stops and says what to do", {
+  skip_on_cran()
+  fx <- fixtureSpace()
+  log <- new.env(); log$calls <- character()
+  local_offline(log)
+  dest <- tempfile("dl_"); dir.create(dest)
+  flName <- paste("UT", "roads", "paved", "ROAD", 1, sep = "_")
+  intDir <- file.path(dest, flName); dir.create(intDir)
+  # What an installation from before studyAreaDigest() holds: the prepared layer of this very area
+  oldFile <- paste0(flName, "_", digest::digest(fx$sa), ".shp")
+  old <- terra::vect(matrix(c(10,10, 20,10, 20,20, 10,20, 10,10), ncol = 2, byrow = TRUE),
+                     type = "polygons", crs = terra::crs(fx$sa))
+  terra::writeVector(old, file.path(intDir, oldFile), filetype = "ESRI Shapefile")
+  run <- function() suppressMessages(createDisturbanceList(mifDT("https://example.invalid/tiles.zip"),
+                                                           dest, fx$sa, "UT", fx$rtm, FALSE))
+  msg <- tryCatch({run(); "no error"}, error = conditionMessage)
+  expect_match(msg, oldFile, fixed = TRUE)              # the file it does not trust
+  expect_match(msg, "does not show which study area")   # why
+  expect_match(msg, "put the original .mif tiles", fixed = TRUE)
+  expect_match(msg, "known source")
+  expect_equal(log$calls, character())
+  # following the advice works, and the old file is left alone
+  tile <- terra::vect(terra::ext(fx$sa), crs = terra::crs(fx$sa))
+  tile$ROAD_class <- 5
+  terra::writeVector(tile, file.path(intDir, "tile1.mif"), filetype = "MapInfo File")
+  expect_equal(nrow(run()$roads$paved), 1L)
+  expect_true(file.exists(file.path(intDir, oldFile)))
+})
+
 test_that("a MIF layer whose .mif tiles are already in the cache folder is processed without a fetch", {
   skip_on_cran()
   fx <- fixtureSpace()

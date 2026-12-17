@@ -62,10 +62,17 @@ createDisturbanceList <- function(DT,
               # trace. The tiles must already be in the cache folder.
               allTiles <- mifTiles
               if (length(allTiles) == 0L) {
+                otherPrepared <- list.files(intDir, pattern = "[.]shp$")
                 stop(DN, "/", DC, "/", CTS, ": the MIF layer is not in the cache (no prepared ",
                      "layer ", basename(fullFlName), " and no .mif tiles in ", intDir, ") and ",
-                     "this function does not download it. Supply the layer through prepInputs ",
-                     "(with a non-'mif' dataType) or as an object.", call. = FALSE)
+                     "this function does not download it. ",
+                     if (length(otherPrepared)) paste0(
+                       "The folder does hold ", paste(otherPrepared, collapse = ", "), ", prepared for ",
+                       "another study area or before December 2026. It is not used: its name does not show ",
+                       "which study area it was made for. "),
+                     "Supply the layer through prepInputs (with a non-'mif' dataType) or as an object, from ",
+                     "a known source and for a known study area. Or put the original .mif tiles in that ",
+                     "folder, and the layer is prepared again.", call. = FALSE)
               }
               allLays <- lapply(allTiles, function(Lay){
                 lay <- terra::vect(Lay)
