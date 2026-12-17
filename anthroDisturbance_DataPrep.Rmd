@@ -86,6 +86,10 @@ df_params <- SpaDES.core::moduleParams("anthroDisturbance_DataPrep", "..")
 knitr::kable(df_params)
 ```
 
+The layers are prepared in the folder given by `destinationPath`. By default that is the option
+`reproducible.destinationPath`, which applies to the whole R session and must then be set. A run
+that needs a folder of its own sets the parameter instead.
+
 ### Events
 
 The module runs two events:
