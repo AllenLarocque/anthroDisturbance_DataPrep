@@ -7,7 +7,7 @@ areaCrs <- "EPSG:3005"
 area <- function(x0, x1, crs = areaCrs) terra::vect(terra::ext(x0, x1, 0, 100), crs = crs)
 
 test_that("different study areas have different digests", {
-  areas <- list(area(0, 100), area(200, 300), area(0, 100.001), area(0, 100, "EPSG:3347"),
+  areas <- list(area(0, 100), area(200, 300), area(0, 100.001), area(0, 100, "EPSG:3347"), area(0, 100, "EPSG:3348"),
                 rbind(area(0, 50), area(50, 100)))
   expect_equal(anyDuplicated(vapply(areas, studyAreaDigest, character(1))), 0)
 })
@@ -23,9 +23,12 @@ test_that("one study area has one digest, however it was made, read or used", {
   expect_identical(studyAreaDigest(sf::st_as_sf(sa)), ref)
   named <- area(0, 100); named$name <- "only the geometry decides what is cropped"
   expect_identical(studyAreaDigest(named), ref)
-  f <- tempfile(fileext = ".gpkg")
-  terra::writeVector(named, f)
-  expect_identical(studyAreaDigest(terra::vect(f)), ref)
+  # a saved copy: the CRS text can come back with other labels (ESRI:102002 from a GeoPackage does)
+  for (crs in c(areaCrs, "ESRI:102002", "EPSG:3347")) for (ext in c(".gpkg", ".shp")) {
+    f <- tempfile(fileext = ext)
+    terra::writeVector(area(0, 100, crs), f)
+    expect_identical(studyAreaDigest(terra::vect(f)), studyAreaDigest(area(0, 100, crs)), label = paste(crs, ext))
+  }
 })
 
 test_that("a changed study area under the same name gets its own layers; an unchanged one reuses them", {
