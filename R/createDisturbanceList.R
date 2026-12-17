@@ -47,7 +47,7 @@ createDisturbanceList <- function(DT,
           intDir <- checkPath(file.path(destinationPath, flName),
                               create = TRUE)
 
-          saDigest <- digest::digest(studyArea)
+          saDigest <- studyAreaDigest(studyArea)
           fullFlName <- file.path(intDir, paste0(flName, "_", saDigest, ".shp"))
           
           # MIF tiles already in the layer's cache folder (a literal .mif extension, files only)

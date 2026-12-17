@@ -110,6 +110,13 @@ This module does not schedule any save events. When `useSavedList = TRUE`, a
 previously-saved `disturbances` list is reused instead of being rebuilt, which
 saves time -- but confirm the saved objects are the expected ones.
 
+Each prepared layer is also kept as a shapefile in its own folder under
+`reproducible.destinationPath`, and read back when the study area is the same. The
+file name holds a digest of the geometry and CRS of `studyArea`, so a changed
+study area gets its own files even when `studyAreaName` is the same. Files
+prepared before December 2026 carry another digest and are not read: the layers
+are prepared again once.
+
 ### Module outputs
 
 ```{r moduleOutputs-anthroDisturbance_DataPrep, echo = FALSE, eval = TRUE, message = FALSE, warning = FALSE}

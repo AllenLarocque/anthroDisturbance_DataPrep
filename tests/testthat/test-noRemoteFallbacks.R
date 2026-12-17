@@ -132,7 +132,7 @@ test_that("a MIF layer with a populated prepared cache is read from the cache", 
   intDir <- file.path(dest, flName); dir.create(intDir)
   cached <- terra::vect(matrix(c(10,10, 20,10, 20,20, 10,20, 10,10), ncol = 2, byrow = TRUE),
                         type = "polygons", crs = terra::crs(fx$sa))
-  terra::writeVector(cached, file.path(intDir, paste0(flName, "_", digest::digest(fx$sa), ".shp")),
+  terra::writeVector(cached, file.path(intDir, paste0(flName, "_", studyAreaDigest(fx$sa), ".shp")),
                      filetype = "ESRI Shapefile")
   out <- suppressMessages(createDisturbanceList(mifDT("https://example.invalid/tiles.zip"),
                                                 dest, fx$sa, "UT", fx$rtm, FALSE))
