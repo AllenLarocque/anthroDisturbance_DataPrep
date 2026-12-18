@@ -49,6 +49,9 @@ defineModule(sim, list(
                     "Should caching of events or module be used?"),
     defineParameter("studyAreaName", "character", "NT1", NA, NA,
                     "Name to be used to save interin disturbance layers, related to location"),
+    defineParameter("destinationPath", "character", NA_character_, NA, NA,
+                    paste0("Folder for the prepared layers and the files they come from. NA (default): the option ",
+                           "`reproducible.destinationPath`, which must then be set.")),
     defineParameter("checkDisturbanceProportions", "logical", FALSE, NA, NA,
                     paste0("Should the disturbances from the original data be pre-buffered to calculate area?",
                            " Mainly designed for debugging and information on original data.")),
@@ -220,8 +223,10 @@ doEvent.anthroDisturbance_DataPrep = function(sim, eventTime, eventType) {
                            eventType = "loadAndHarmonizeDisturbanceDT", eventPriority = 2)
     },
     loadAndHarmonizeDisturbanceDT = {
+        destinationPath <- P(sim)$destinationPath
+        if (is.na(destinationPath)) destinationPath <- getOption("reproducible.destinationPath")
         sim$disturbances <- createDisturbanceList(DT = sim[["disturbanceDT"]],
-                                                  destinationPath = getOption("reproducible.destinationPath"), #Paths[["outputPath"]],
+                                                  destinationPath = destinationPath,
                                                   studyArea = sim$studyArea,
                                                   studyAreaName = P(sim)$studyAreaName,
                                                   rasterToMatch = sim$rasterToMatch,
