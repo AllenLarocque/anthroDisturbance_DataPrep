@@ -124,7 +124,7 @@ testthat::test_that("createDisturbanceList: uses on-disk cached shapefiles on se
   DN <- "forestry"; DC <- "cutblocks"; CTS <- "HIGH"; index <- 1L
   flName <- paste(saName, DN, DC, CTS, index, sep = "_")
   intDir <- file.path(dest, flName)
-  saDigest <- digest::digest(sa)
+  saDigest <- studyAreaDigest(sa)
   fullFlName <- file.path(intDir, paste0(flName, "_", saDigest, ".shp"))
   
   # If for any reason terra didn't actually create it, ensure it exists now
